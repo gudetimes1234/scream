@@ -1,0 +1,13 @@
+name = "scream"
+version = "0.1.0"
+
+description = "Web scraping for Gleam, inspired by Scrapling."
+licences = ["Apache-2.0"]
+repository = { type = "tangled", user = "gudetimes.tngl.sh", repo = "scream" }
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+htmgrrrl = ">= 1.0.1 and < 2.0.0"
+
+[dev_dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
