@@ -1,0 +1,32 @@
+import scream/fetch
+import scream/internal/retry
+
+pub fn should_retry_test() {
+  assert retry.should_retry(429)
+  assert retry.should_retry(503)
+  assert !retry.should_retry(200)
+  assert !retry.should_retry(404)
+}
+
+pub fn retry_after_test() {
+  assert retry.retry_after_ms([#("Retry-After", "7")]) == Ok(7000)
+  assert retry.retry_after_ms([#("retry-after", " 0 ")]) == Ok(0)
+  assert retry.retry_after_ms([
+      #("retry-after", "Wed, 21 Oct 2026 07:28:00 GMT"),
+    ])
+    == Error(Nil)
+  assert retry.retry_after_ms([#("retry-after", "-5")]) == Error(Nil)
+  assert retry.retry_after_ms([]) == Error(Nil)
+}
+
+pub fn backoff_test() {
+  assert retry.backoff_ms(2000, 0, 60_000) == 2000
+  assert retry.backoff_ms(2000, 1, 60_000) == 4000
+  assert retry.backoff_ms(2000, 2, 60_000) == 8000
+  assert retry.backoff_ms(2000, 10, 60_000) == 60_000
+}
+
+pub fn invalid_url_test() {
+  let fetcher = fetch.new("scream-test") |> fetch.with_delay(0)
+  assert fetch.get(fetcher, "not a url") == Error(fetch.InvalidUrl("not a url"))
+}
