@@ -1,5 +1,5 @@
 name = "scream"
-version = "0.2.0"
+version = "0.3.0-rc.1"
 
 description = "Web scraping for Gleam, inspired by Scrapling."
 licences = ["Apache-2.0"]

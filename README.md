@@ -38,8 +38,15 @@ pub fn main() {
   `ancestors` and `descendants` move around the tree; `tag`, `attribute`,
   `attributes`, `text` and `own_text` read from it.
 - `scream/fetch` makes GET requests with your User-Agent and headers, a delay
-  between requests, and retries that honor `Retry-After`. For JSON APIs, decode
-  `response.body` with `gleam_json`.
+  between requests, and retries on 429 and 503 that wait as long as
+  `Retry-After` (or `x-ratelimit-reset`) asks. `with_retry_on` adds statuses a
+  server uses to say "slow down"; `with_max_wait` caps any one wait. For JSON
+  APIs, decode `response.body` with `gleam_json`.
+
+## Examples
+
+- [`examples/collector`](examples/collector): collect Hacker News stories and
+  comments for a query, a little more each run, deduped, with a polite fetcher.
 
 Further documentation can be found at <https://scream.hexdocs.pm/>.
 
@@ -51,3 +58,5 @@ rebar3, so have rebar3 on your PATH.
 ```sh
 gleam test  # Run the tests
 ```
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).

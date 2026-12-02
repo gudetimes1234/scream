@@ -3,7 +3,8 @@
 //// A `Fetcher` waits before every request, sends the User-Agent you give it,
 //// follows redirects, and when a server answers 429 (Too Many Requests) or
 //// 503 it waits as long as the server asked (`Retry-After`) or backs off
-//// exponentially, then tries again.
+//// exponentially, then tries again. `x-ratelimit-reset` counts as asking,
+//// when `Retry-After` is absent.
 ////
 //// ```gleam
 //// import scream
@@ -11,7 +12,7 @@
 ////
 //// let fetcher = fetch.new("my-research-bot/1.0 (+https://example.com/bot)")
 //// let assert Ok(response) =
-////   fetch.get(fetcher, "https://www.reddit.com/r/GovernmentContracting/new/.rss")
+////   fetch.get(fetcher, "https://example.com/feed.atom")
 //// let assert Ok(feed) = scream.parse_xml(response.body)
 //// ```
 ////
@@ -42,6 +43,7 @@ pub opaque type Fetcher {
     retries: Int,
     timeout: Int,
     max_wait: Int,
+    retry_on: List(Int),
   )
 }
 
@@ -86,6 +88,7 @@ pub fn new(user_agent: String) -> Fetcher {
     retries: 3,
     timeout: 30_000,
     max_wait: 60_000,
+    retry_on: [],
   )
 }
 
@@ -108,6 +111,13 @@ pub fn with_delay(fetcher: Fetcher, milliseconds: Int) -> Fetcher {
 ///
 pub fn with_retries(fetcher: Fetcher, retries: Int) -> Fetcher {
   Fetcher(..fetcher, retries: int.max(retries, 0))
+}
+
+/// Also retry on these statuses, as if they were 429. For servers that say
+/// "slow down" some other way, such as Arctic Shift's 422.
+///
+pub fn with_retry_on(fetcher: Fetcher, statuses: List(Int)) -> Fetcher {
+  Fetcher(..fetcher, retry_on: list.append(fetcher.retry_on, statuses))
 }
 
 /// Milliseconds to wait for each response.
@@ -161,7 +171,7 @@ fn attempt(
           headers: resp.headers,
           body: resp.body,
         )
-      case can_retry && retry.should_retry(resp.status) {
+      case can_retry && retry.should_retry(resp.status, fetcher.retry_on) {
         False -> Ok(response)
         True -> {
           let wait =

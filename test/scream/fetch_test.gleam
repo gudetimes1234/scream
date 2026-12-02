@@ -2,10 +2,25 @@ import scream/fetch
 import scream/internal/retry
 
 pub fn should_retry_test() {
-  assert retry.should_retry(429)
-  assert retry.should_retry(503)
-  assert !retry.should_retry(200)
-  assert !retry.should_retry(404)
+  assert retry.should_retry(429, [])
+  assert retry.should_retry(503, [])
+  assert !retry.should_retry(200, [])
+  assert !retry.should_retry(404, [])
+  assert !retry.should_retry(422, [])
+  assert retry.should_retry(422, [422])
+}
+
+pub fn ratelimit_reset_test() {
+  assert retry.retry_after_ms([#("x-ratelimit-reset", "53")]) == Ok(53_000)
+  assert retry.retry_after_ms([#("X-Ratelimit-Reset", "53.0")]) == Ok(53_000)
+  assert retry.retry_after_ms([#("x-ratelimit-reset", "12.4")]) == Ok(13_000)
+  // Retry-After wins when both are there.
+  assert retry.retry_after_ms([
+      #("x-ratelimit-reset", "53"),
+      #("retry-after", "2"),
+    ])
+    == Ok(2000)
+  assert retry.retry_after_ms([#("x-ratelimit-reset", "soon")]) == Error(Nil)
 }
 
 pub fn retry_after_test() {
