@@ -70,6 +70,7 @@ type Builder {
 /// Returns an error if the HTML can't be parsed or holds no elements.
 ///
 pub fn parse(html: String) -> Result(Document, Nil) {
+  use <- with_heap_for(html)
   let start = Builder(nodes: dict.new(), open: [], next_id: 0)
   finish(htmgrrrl.sax(html, start, handle_event))
 }
@@ -93,9 +94,16 @@ pub fn parse(html: String) -> Result(Document, Nil) {
 /// Returns an error if the XML is malformed.
 ///
 pub fn parse_xml(xml: String) -> Result(Document, Nil) {
+  use <- with_heap_for(xml)
   let start = Builder(nodes: dict.new(), open: [], next_id: 0)
   finish(sax_xml(xml, start, handle_event))
 }
+
+/// Run `f` with the heap presized for parsing `input`, so the collector
+/// doesn't copy the growing tree over and over. See `scream_ffi.erl`.
+///
+@external(erlang, "scream_ffi", "with_heap_for")
+fn with_heap_for(input: String, f: fn() -> a) -> a
 
 @external(erlang, "scream_ffi", "sax_xml")
 fn sax_xml(

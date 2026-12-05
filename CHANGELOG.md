@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `parse` and `parse_xml` are 2 to 3 times faster on large pages (a 415 KB Wikipedia page:
+  91 ms to 31 ms in the benchmark). Building the tree kept every node alive, so the garbage collector copied the
+  growing tree again and again. Both now raise the calling process's minimum heap size to one
+  word per byte of input for the duration of the parse, then put it back. No API change.
+
 ## 0.3.0-rc.1 (2026-12-01)
 
 - `fetch.with_retry_on(statuses)`: retry on extra statuses as if they were 429, for servers

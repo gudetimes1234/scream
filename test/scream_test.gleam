@@ -1,4 +1,5 @@
 import gleam/list
+import gleam/string
 import gleeunit
 import scream
 
@@ -156,4 +157,30 @@ pub fn parse_xml_refuses_entities_test() {
   let external =
     "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY secret SYSTEM \"file:///etc/passwd\">]><x>&secret;</x>"
   assert scream.parse_xml(external) == Error(Nil)
+}
+
+@external(erlang, "scream_test_ffi", "min_heap_size")
+fn min_heap_size() -> Int
+
+pub fn parse_restores_min_heap_size_test() {
+  let before = min_heap_size()
+  // Big enough that parse presizes the heap.
+  let html =
+    "<ul>" <> string.repeat("<li class=\"item\">row</li>", 20_000) <> "</ul>"
+  let assert Ok(document) = scream.parse(html)
+  let assert Ok(items) = scream.select(scream.root(document), "li.item")
+  assert list.length(items) == 20_000
+  assert min_heap_size() == before
+}
+
+pub fn parse_xml_restores_min_heap_size_test() {
+  let before = min_heap_size()
+  let xml =
+    "<feed>"
+    <> string.repeat("<entry><title>t</title></entry>", 20_000)
+    <> "</feed>"
+  let assert Ok(document) = scream.parse_xml(xml)
+  let assert Ok(entries) = scream.select(scream.root(document), "entry")
+  assert list.length(entries) == 20_000
+  assert min_heap_size() == before
 }
