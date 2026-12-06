@@ -103,7 +103,7 @@ fn compound(chars: List(String)) -> Result(#(Compound, List(String)), String) {
     _ ->
       case identifier(chars) {
         #("", rest) -> #(None, rest)
-        #(name, rest) -> #(Some(name), rest)
+        #(name, rest) -> #(Some(string.lowercase(name)), rest)
       }
   }
   case simples(rest, []) {
@@ -168,14 +168,16 @@ fn attribute(chars: List(String)) -> Result(#(Simple, List(String)), String) {
       }
       case operator {
         Error(reason) -> Error(reason)
-        Ok(#(None, ["]", ..rest])) -> Ok(#(Attribute(name, Exists), rest))
+        Ok(#(None, ["]", ..rest])) ->
+          Ok(#(Attribute(string.lowercase(name), Exists), rest))
         Ok(#(None, _)) -> Error("expected \"]\"")
         Ok(#(Some(make), rest)) ->
           case value(skip_ws(rest)) {
             Error(reason) -> Error(reason)
             Ok(#(found, rest)) ->
               case skip_ws(rest) {
-                ["]", ..rest] -> Ok(#(Attribute(name, make(found)), rest))
+                ["]", ..rest] ->
+                  Ok(#(Attribute(string.lowercase(name), make(found)), rest))
                 _ -> Error("expected \"]\" after the value in [" <> name)
               }
           }
@@ -292,6 +294,9 @@ fn identifier_loop(
   acc: List(String),
 ) -> #(String, List(String)) {
   case chars {
+    // A backslash takes the next character as part of the name, so names CSS
+    // can't spell otherwise still read: `dc\:creator` is the tag `dc:creator`.
+    ["\\", c, ..rest] -> identifier_loop(rest, [c, ..acc])
     [c, ..rest] ->
       case is_name_char(c) {
         True -> identifier_loop(rest, [c, ..acc])
@@ -301,7 +306,8 @@ fn identifier_loop(
   }
 }
 
-fn is_name_char(c: String) -> Bool {
+/// Whether `c` can appear in a name without a backslash before it.
+pub fn is_name_char(c: String) -> Bool {
   case c {
     "-" | "_" -> True
     _ ->

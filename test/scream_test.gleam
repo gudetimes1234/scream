@@ -78,6 +78,108 @@ pub fn text_test() {
   assert scream.own_text(paragraph) == "We hold an  cert."
 }
 
+// --- Tree building -----------------------------------------------------------
+
+/// Text and elements alternate at three depths, so a child that was added to
+/// its parent in the wrong place would show up as text out of order.
+const interleaved =
+  "<div id=\"top\">a<p>b<i>c</i>d<b>e<u>f</u>g</b>h</p>i<span>j</span>k</div>"
+
+fn select_one(from: scream.Element, css: String) -> scream.Element {
+  let assert Ok(element) = scream.select_one(from, css)
+  element
+}
+
+pub fn interleaved_text_and_elements_test() {
+  let assert Ok(document) = scream.parse(interleaved)
+  let top = select_one(scream.root(document), "#top")
+  let p = select_one(top, "p")
+  let b = select_one(top, "b")
+  let i = select_one(top, "i")
+
+  assert list.map(scream.children(top), scream.tag) == ["p", "span"]
+  assert list.map(scream.children(p), scream.tag) == ["i", "b"]
+  assert list.map(scream.children(b), scream.tag) == ["u"]
+  assert list.map(scream.descendants(top), scream.tag)
+    == ["p", "i", "b", "u", "span"]
+
+  assert scream.text(top) == "abcdefghijk"
+  assert scream.text(p) == "bcdefgh"
+  assert scream.text(b) == "efg"
+  assert scream.own_text(top) == "aik"
+  assert scream.own_text(p) == "bdh"
+  assert scream.own_text(b) == "eg"
+  assert scream.own_text(i) == "c"
+
+  assert scream.next_sibling(i) == Ok(b)
+  assert scream.previous_sibling(b) == Ok(i)
+  assert scream.parent(i) == Ok(p)
+  assert list.map(scream.ancestors(select_one(top, "u")), scream.tag)
+    == ["b", "p", "div", "body", "html"]
+}
+
+pub fn deeply_nested_test() {
+  let depth = 400
+  let html =
+    string.repeat("<div>x", depth)
+    <> "<span class=\"leaf\">y</span>"
+    <> string.repeat("z</div>", depth)
+  let assert Ok(document) = scream.parse(html)
+  let root = scream.root(document)
+  let leaf = select_one(root, "span.leaf")
+
+  let ancestors = scream.ancestors(leaf)
+  assert list.length(ancestors) == depth + 2
+  assert list.map(ancestors, scream.tag)
+    == list.flatten([list.repeat("div", depth), ["body", "html"]])
+  let assert [innermost, ..] = ancestors
+  assert scream.parent(leaf) == Ok(innermost)
+  assert scream.children(innermost) == [leaf]
+  assert scream.own_text(innermost) == "xz"
+
+  let assert Ok(divs) = scream.select(root, "div")
+  assert list.length(divs) == depth
+  assert scream.text(root)
+    == string.repeat("x", depth) <> "y" <> string.repeat("z", depth)
+  // Every div holds exactly one element (the next div, or the leaf), and
+  // that element's parent is the div.
+  assert list.all(divs, fn(div) {
+    case scream.children(div) {
+      [only] -> scream.parent(only) == Ok(div)
+      _ -> False
+    }
+  })
+}
+
+pub fn parse_xml_interleaved_test() {
+  let xml = "<r>a<x k=\"1\">b<y>c</y>d<y>e</y></x>f<z/>g<w><v>h</v></w></r>"
+  let assert Ok(document) = scream.parse_xml(xml)
+  let r = scream.root(document)
+  let x = select_one(r, "x")
+
+  assert scream.tag(r) == "r"
+  assert list.map(scream.children(r), scream.tag) == ["x", "z", "w"]
+  assert list.map(scream.children(x), scream.tag) == ["y", "y"]
+  assert list.map(scream.descendants(r), scream.tag)
+    == ["x", "y", "y", "z", "w", "v"]
+  assert scream.text(r) == "abcdefgh"
+  assert scream.own_text(r) == "afg"
+  assert scream.own_text(x) == "bd"
+  assert scream.attribute(x, "k") == Ok("1")
+
+  let assert Ok(ys) = scream.select(r, "y")
+  assert list.map(ys, scream.text) == ["c", "e"]
+  assert list.all(ys, fn(y) { scream.parent(y) == Ok(x) })
+  assert list.map(scream.ancestors(select_one(r, "v")), scream.tag)
+    == ["w", "r"]
+}
+
+// Unclosed elements: neither parser lets `finish` see an element that is still
+// open. htmerl closes every element it opened before the end of the document
+// (`<div><p>unclosed` gives five starts and five ends), and xmerl refuses XML
+// with unclosed elements (see `parse_xml_malformed_test`). So there is no
+// input that reaches `finish` with open frames to test here.
+
 // --- XML ---------------------------------------------------------------------
 
 /// Shaped like a Reddit subreddit feed, with made-up posts.
@@ -183,4 +285,60 @@ pub fn parse_xml_restores_min_heap_size_test() {
   let assert Ok(entries) = scream.select(scream.root(document), "entry")
   assert list.length(entries) == 20_000
   assert min_heap_size() == before
+}
+
+fn compiled_page() -> scream.Element {
+  let assert Ok(document) =
+    scream.parse(
+      "<div id=\"top\"><ul><li class=\"a\">1</li><li class=\"b\">2</li>"
+      <> "<li class=\"a\"><b>3</b></li></ul><p>x</p></div>",
+    )
+  scream.root(document)
+}
+
+pub fn compiled_selectors_match_string_selectors_test() {
+  let root = compiled_page()
+  let assert Ok(ul) = scream.select_one(root, "ul")
+  let assert Ok(li) = scream.select_one(root, "li.b")
+  let css = [
+    "li", ".a", "ul > li:nth-child(odd)", "li + li", "#top p", "b", "li:not(.a)",
+    "li, p", "nothing",
+  ]
+  list.each([root, ul, li], fn(from) {
+    list.each(css, fn(css) {
+      let assert Ok(compiled) = scream.compile(css)
+      assert scream.select(from, css) == Ok(scream.select_with(from, compiled))
+      assert scream.select_one(from, css)
+        == case scream.select_one_with(from, compiled) {
+          Ok(found) -> Ok(found)
+          Error(Nil) -> Error(scream.NoMatch)
+        }
+      assert scream.matches(from, css)
+        == Ok(scream.matches_with(from, compiled))
+    })
+  })
+}
+
+pub fn compile_invalid_selector_test() {
+  let assert Error(error) = scream.compile("li[")
+  assert scream.select(compiled_page(), "li[") == Error(error)
+  assert scream.matches(compiled_page(), "li[") == Error(error)
+  let assert scream.InvalidSelector(selector: "li[", reason: _) = error
+}
+
+pub fn select_one_with_no_match_test() {
+  let assert Ok(compiled) = scream.compile("table")
+  assert scream.select_one_with(compiled_page(), compiled) == Error(Nil)
+  assert scream.select_with(compiled_page(), compiled) == []
+  assert !scream.matches_with(compiled_page(), compiled)
+}
+
+pub fn one_compiled_selector_on_many_elements_test() {
+  let root = compiled_page()
+  let assert Ok(items) = scream.select(root, "li")
+  let assert Ok(bold) = scream.compile("b")
+  let found = list.filter_map(items, scream.select_one_with(_, bold))
+  assert list.map(found, scream.text) == ["3"]
+  let assert Ok(first) = scream.compile("li:first-child")
+  assert list.map(items, scream.matches_with(_, first)) == [True, False, False]
 }

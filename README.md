@@ -43,6 +43,47 @@ pub fn main() {
   server uses to say "slow down"; `with_max_wait` caps any one wait. For JSON
   APIs, decode `response.body` with `gleam_json`.
 
+## Compiled selectors
+
+`select`, `select_one` and `matches` read the CSS string on every call. When
+you run one selector on many elements, read it once with `compile`:
+
+```gleam
+let assert Ok(price) = scream.compile(".price")
+let assert Ok(rows) = scream.select(scream.root(document), "tr")
+list.filter_map(rows, fn(row) {
+  result.map(scream.select_one_with(row, price), scream.text)
+})
+```
+
+`select_with`, `select_one_with` and `matches_with` take the compiled selector
+and return the same results as the string forms. To measure speed on your
+machine, run `gleam run -m scream_bench`.
+
+## Selectors in code
+
+`scream/selector` builds the same selectors in Gleam, the way
+`lustre/dev/query` does for views. There is no CSS to read, so nothing can go
+wrong and there is no `Result`:
+
+```gleam
+import scream/selector.{class, tag}
+
+// The same as scream.compile("article.post > h2 + p")
+let summary =
+  selector.element(tag("article") |> selector.and(class("post")))
+  |> selector.child(tag("h2"))
+  |> selector.adjacent(tag("p"))
+
+scream.select_with(scream.root(document), summary)
+selector.to_string(summary)
+// -> "article.post > h2 + p"
+```
+
+It covers everything the CSS strings do. `to_string` prints CSS that
+`compile` reads back as the same selector, which makes it useful in error
+messages and test output.
+
 ## Examples
 
 - [`examples/collector`](examples/collector): collect Hacker News stories and
