@@ -36,7 +36,8 @@ pub fn main() {
   `:first-child`, `:last-child`, `:nth-child()` and `:not()`.
 - `root`, `parent`, `children`, `next_sibling`, `previous_sibling`,
   `ancestors` and `descendants` move around the tree; `tag`, `attribute`,
-  `attributes`, `text` and `own_text` read from it.
+  `attributes`, `text` and `own_text` read from it; `contents` gives text and
+  elements together, in order.
 - `scream/fetch` makes GET requests with your User-Agent and headers, a delay
   between requests, and retries on 429 and 503 that wait as long as
   `Retry-After` (or `x-ratelimit-reset`) asks. `with_retry_on` adds statuses a
@@ -83,6 +84,39 @@ selector.to_string(summary)
 It covers everything the CSS strings do. `to_string` prints CSS that
 `compile` reads back as the same selector, which makes it useful in error
 messages and test output.
+
+## Pages to Markdown
+
+`scream/markdown` turns a page into Markdown, ready for a language model or a
+search index, and `scream/page` reads what the page says about itself and
+where it links:
+
+```gleam
+import scream
+import scream/fetch
+import scream/markdown
+import scream/page
+
+let url = "https://example.com/blog/teaming"
+let assert Ok(response) = fetch.get(fetcher, url)
+let assert Ok(document) = scream.parse(response.body)
+
+// The page's main content, without its header, navigation and footer.
+markdown.main_content(document) |> markdown.to_markdown
+// -> "# Teaming partners\n\nWe hold an **SDVOSB** cert. [Contact us](/contact)."
+
+page.metadata(document)
+// -> Metadata(title: Some("Teaming partners"), description: ..., language: Some("en"), ...)
+
+page.links(document, url)
+// -> ["https://example.com/contact", ...]
+```
+
+`to_markdown` keeps headings, paragraphs, lists, block quotes, code blocks,
+tables, emphasis, links and images, and leaves out scripts, styles, forms,
+navigation and hidden elements. `links` makes every link absolute, honoring
+`<base href>`, and drops fragments, duplicates and `mailto:` or
+`javascript:` links.
 
 ## Examples
 

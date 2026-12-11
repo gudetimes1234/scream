@@ -1,7 +1,7 @@
 -module(scream_ffi).
 
 -export([sax_xml/3, with_heap_for/2, lower_name/1, same_name/2,
-         find_attribute/2, has_word/2]).
+         find_attribute/2, has_word/2, collapse_whitespace/1]).
 
 %% Lowercase a name. A name with no byte outside ASCII and no `A`-`Z` (nearly
 %% every HTML name) is returned as the very same binary, without a copy; any
@@ -179,3 +179,10 @@ convert_attribute({Uri, Prefix, Name, Value}) ->
 bin(Value) when is_binary(Value) -> Value;
 bin(Value) when is_list(Value) -> unicode:characters_to_binary(Value);
 bin(_) -> <<>>.
+
+%% Replace every run of HTML whitespace (space, tab, newline, carriage return,
+%% form feed) with one space, as a browser does outside `pre`. Other spaces,
+%% such as the no-break space, are kept.
+collapse_whitespace(Text) ->
+    re:replace(Text, <<"[ \\t\\n\\r\\f]+">>, <<" ">>,
+               [global, {return, binary}]).

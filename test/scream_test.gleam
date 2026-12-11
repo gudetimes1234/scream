@@ -342,3 +342,14 @@ pub fn one_compiled_selector_on_many_elements_test() {
   let assert Ok(first) = scream.compile("li:first-child")
   assert list.map(items, scream.matches_with(_, first)) == [True, False, False]
 }
+
+pub fn contents_test() {
+  let assert Ok(document) = scream.parse("<p>a<b>b</b>c</p>")
+  let assert Ok(p) = scream.select_one(scream.root(document), "p")
+  let assert [
+    scream.TextContent("a"),
+    scream.ElementContent(b),
+    scream.TextContent("c"),
+  ] = scream.contents(p)
+  assert scream.tag(b) == "b"
+}

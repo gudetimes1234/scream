@@ -285,6 +285,35 @@ pub fn children(element: Element) -> List(Element) {
   |> list.map(fn(id) { Element(..element, id:) })
 }
 
+/// One piece of what is directly inside an element: a child element or a run
+/// of text.
+///
+pub type Content {
+  ElementContent(Element)
+  TextContent(String)
+}
+
+/// What is directly inside the element, text and elements together, in
+/// document order. Use this when the order of text and markup matters, as
+/// when turning a page into another format:
+///
+/// ```gleam
+/// let assert Ok(document) = scream.parse("<p>One <b>two</b> three</p>")
+/// let assert Ok(p) = scream.select_one(scream.root(document), "p")
+/// scream.contents(p)
+/// // -> [TextContent("One "), ElementContent(b), TextContent(" three")]
+/// ```
+///
+pub fn contents(element: Element) -> List(Content) {
+  node(element).children
+  |> list.map(fn(child) {
+    case child {
+      ElementChild(id) -> ElementContent(Element(..element, id:))
+      TextChild(content) -> TextContent(content)
+    }
+  })
+}
+
 /// The element right after this one under the same parent.
 ///
 pub fn next_sibling(element: Element) -> Result(Element, Nil) {

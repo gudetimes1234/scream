@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- `scream/markdown`: `to_markdown(element)` turns a page, or any part of it, into Markdown:
+  headings, paragraphs, nested and numbered lists, block quotes, fenced code blocks with their
+  language, rules, line breaks, GitHub-style tables, emphasis, strikethrough, inline code,
+  links and images. Scripts, styles, forms, navigation, frames and hidden elements are left
+  out, whitespace is collapsed as a browser shows it (except in `pre`), and text that Markdown
+  would read as markup is escaped. `main_content(document)` picks the page's `main`,
+  `[role=main]`, only `article`, `#content` or `.content`, else `body`.
+- `scream/page`: `metadata(document)` reads the title, description, language, canonical URL,
+  image and site name from the head and Open Graph tags. `links(document, page_url)` lists
+  every link as an absolute `http` or `https` URL, resolved against `<base href>` or the
+  page's URL, without fragments or duplicates.
+- `scream.contents(element)`: what is directly inside an element, text and elements together,
+  in document order.
+- These are the first step of `docs/prd/firecrawl.md`; a sitemap reader and a crawler follow.
+
 ## 0.4.0 (2026-12-05)
 
 - `scream/selector`: build selectors in code instead of CSS strings, after `lustre/dev/query`.
