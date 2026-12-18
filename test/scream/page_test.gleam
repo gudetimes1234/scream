@@ -1,3 +1,4 @@
+import gleam/list
 import gleam/option.{None, Some}
 import scream
 import scream/page
@@ -5,6 +6,10 @@ import scream/page
 fn doc(html: String) -> scream.Document {
   let assert Ok(document) = scream.parse(html)
   document
+}
+
+fn urls(document: scream.Document, page_url: String) -> List(String) {
+  page.links(document, page_url) |> list.map(fn(link) { link.url })
 }
 
 pub fn metadata_test() {
@@ -50,7 +55,7 @@ pub fn links_are_absolute_test() {
       <> "<a href=\"//cdn.example.org/x\">d</a><a href=\"https://other.net/\">e</a>"
       <> "<a href=\"?page=2\">f</a>",
     )
-  assert page.links(document, "https://example.com/blog/post")
+  assert urls(document, "https://example.com/blog/post")
     == [
       "https://example.com/about",
       "https://example.com/blog/next",
@@ -69,7 +74,7 @@ pub fn links_drop_junk_and_duplicates_test() {
       <> "<a href=\"/faq#billing\">e</a><a href=\"/faq\">f</a><a>g</a>",
     )
   assert page.links(document, "https://example.com/")
-    == ["https://example.com/faq"]
+    == [page.Link("https://example.com/faq", "e")]
 }
 
 pub fn links_honor_base_href_test() {
@@ -77,10 +82,27 @@ pub fn links_honor_base_href_test() {
     doc(
       "<head><base href=\"/docs/\"></head><body><a href=\"intro\">i</a></body>",
     )
-  assert page.links(document, "https://example.com/x/y")
+  assert urls(document, "https://example.com/x/y")
     == ["https://example.com/docs/intro"]
 }
 
 pub fn links_need_an_absolute_page_url_test() {
   assert page.links(doc("<a href=\"/a\">a</a>"), "/relative") == []
+}
+
+pub fn link_text_test() {
+  let document =
+    doc(
+      "<a href=\"/a\">  Mentor\n  <b>program</b> </a>"
+      <> "<a href=\"/b\"><img src=\"x.png\" alt=\"Teaming guide\"></a>"
+      <> "<a href=\"/c\" title=\"Contact us\"></a><a href=\"/d\"></a>"
+      <> "<a href=\"/d\">Later text</a>",
+    )
+  assert page.links(document, "https://example.com/")
+    == [
+      page.Link("https://example.com/a", "Mentor program"),
+      page.Link("https://example.com/b", "Teaming guide"),
+      page.Link("https://example.com/c", "Contact us"),
+      page.Link("https://example.com/d", "Later text"),
+    ]
 }

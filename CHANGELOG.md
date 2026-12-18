@@ -11,11 +11,24 @@
   `[role=main]`, only `article`, `#content` or `.content`, else `body`.
 - `scream/page`: `metadata(document)` reads the title, description, language, canonical URL,
   image and site name from the head and Open Graph tags. `links(document, page_url)` lists
-  every link as an absolute `http` or `https` URL, resolved against `<base href>` or the
-  page's URL, without fragments or duplicates.
+  every link as a `Link(url, text)`: the URL absolute `http` or `https`, resolved against
+  `<base href>` or the page's URL, without fragments or duplicates; the text the anchor's,
+  else an image's `alt`, else its `title`.
+- `scream/crawl`: `run(crawler, from: state, with: visit)` fetches pages best link first.
+  `visit` gets each page with the links it could still follow and returns `Follow` with a
+  priority per link, or `Stop`. Limits with `with_limit` and `with_max_depth`, bounds with
+  `with_scope` (default: the start URLs' hosts). `follow_all` gives a breadth-first crawl.
+  robots.txt is read once per site and honored, `Crawl-delay` included.
+- `scream/robots`: `parse`, `from_response` and `allowed` per RFC 9309 (groups by product
+  token, longest match, `Allow` wins ties, `*` and `$`), plus `crawl_delay` and `sitemaps`.
+- `scream/fetch` follows redirects itself, up to 5, and `Response.url` is now the URL the body
+  came from, not the one asked for. `fetch.user_agent` and `fetch.delay` read a fetcher's
+  settings.
+- `examples/focused_crawl`: a crawl steered by Jev. On sba.gov, toward mentor-protégé
+  programs, it kept 5 of 28 pages as on topic where breadth-first kept 1 of 30.
 - `scream.contents(element)`: what is directly inside an element, text and elements together,
   in document order.
-- These are the first step of `docs/prd/firecrawl.md`; a sitemap reader and a crawler follow.
+- These are steps 1 and 3 of `docs/prd/firecrawl.md`; the sitemap reader (step 2) follows.
 
 ## 0.4.0 (2026-12-05)
 

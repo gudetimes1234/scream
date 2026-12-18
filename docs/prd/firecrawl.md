@@ -32,17 +32,23 @@ redirect ended at.
 
 ## Milestone 2: map
 
-- robots.txt: parse groups, `Allow`/`Disallow` with `*` and `$`, `Sitemap:` lines,
-  `Crawl-delay`. (T345 also plans robots.txt support; do it once, in whichever lands first.)
+- robots.txt: done in milestone 3 (`scream/robots`); `robots.sitemaps` gives the start points.
 - Sitemaps: `urlset` and `sitemapindex` through `parse_xml`, gzip-free first.
 - URL normalizing: lowercase scheme and host, drop default ports and fragments, so the same
   page is listed once.
 
-## Milestone 3: crawl
+## Milestone 3: focused crawl (tsk T368)
 
-- Breadth-first from a start URL over same-site links, with `limit`, `max_depth`, and
-  include/exclude path patterns, honoring robots.txt, through a `fetch.Fetcher` so delays and
-  retries come for free.
-- `scream/fetch` reports the final URL after redirects, so relative links resolve against
-  the right page.
-- Each page comes back as a scrape result (markdown, metadata, links).
+Firecrawl has no loop where a model judges fetched pages and that judgment changes what is
+fetched next: its Agent browses on its own with a closed model, crawl's `prompt` sets options
+once before the crawl, and its deep-research guide leaves the loop to you. scream's crawl
+makes that loop the API.
+
+- `scream/crawl`: a priority queue of URLs. `run` hands each fetched page, with the links it
+  could still follow, to a `visit` callback that returns `Follow` (URL and priority) or `Stop`.
+  `follow_all` is plain breadth-first. Limits on pages and depth, a scope function, robots.txt
+  read once per site and honored.
+- `scream/robots`: RFC 9309 parsing and matching.
+- `scream/fetch` follows redirects itself, so `Response.url` is the page's real URL.
+- scream knows nothing about models. `examples/focused_crawl` shows Jev as the judge: one
+  request per page (on topic? a hub? each link worth following?) and a decision table in code.

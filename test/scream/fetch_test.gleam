@@ -1,4 +1,5 @@
 import scream/fetch
+import scream/internal/redirect
 import scream/internal/retry
 
 pub fn should_retry_test() {
@@ -44,4 +45,16 @@ pub fn backoff_test() {
 pub fn invalid_url_test() {
   let fetcher = fetch.new("scream-test") |> fetch.with_delay(0)
   assert fetch.get(fetcher, "not a url") == Error(fetch.InvalidUrl("not a url"))
+}
+
+pub fn redirect_target_test() {
+  let from = "https://example.com/blog/post"
+  assert redirect.target(301, [#("Location", "/new")], from:)
+    == Ok("https://example.com/new")
+  assert redirect.target(302, [#("location", "next")], from:)
+    == Ok("https://example.com/blog/next")
+  assert redirect.target(308, [#("location", "https://other.net/x")], from:)
+    == Ok("https://other.net/x")
+  assert redirect.target(200, [#("location", "/new")], from:) == Error(Nil)
+  assert redirect.target(301, [], from:) == Error(Nil)
 }

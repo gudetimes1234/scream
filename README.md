@@ -39,7 +39,7 @@ pub fn main() {
   `attributes`, `text` and `own_text` read from it; `contents` gives text and
   elements together, in order.
 - `scream/fetch` makes GET requests with your User-Agent and headers, a delay
-  between requests, and retries on 429 and 503 that wait as long as
+  between requests, redirects followed (`response.url` is where they ended), and retries on 429 and 503 that wait as long as
   `Retry-After` (or `x-ratelimit-reset`) asks. `with_retry_on` adds statuses a
   server uses to say "slow down"; `with_max_wait` caps any one wait. For JSON
   APIs, decode `response.body` with `gleam_json`.
@@ -108,20 +108,54 @@ markdown.main_content(document) |> markdown.to_markdown
 page.metadata(document)
 // -> Metadata(title: Some("Teaming partners"), description: ..., language: Some("en"), ...)
 
-page.links(document, url)
-// -> ["https://example.com/contact", ...]
+page.links(document, response.url)
+// -> [Link(url: "https://example.com/contact", text: "Contact us"), ...]
 ```
 
 `to_markdown` keeps headings, paragraphs, lists, block quotes, code blocks,
 tables, emphasis, links and images, and leaves out scripts, styles, forms,
-navigation and hidden elements. `links` makes every link absolute, honoring
+navigation and hidden elements. `links` makes every link absolute, keeps its text, honors
 `<base href>`, and drops fragments, duplicates and `mailto:` or
 `javascript:` links.
+
+## Crawling
+
+`scream/crawl` fetches a page, asks your `visit` function which of its links
+to follow and how much each is worth, and repeats, best link first, until a
+page limit, a depth limit or your `Stop`. It reads each site's robots.txt once
+and honors it (`scream/robots` is usable on its own), and waits at least the
+`Crawl-delay` a site asks for.
+
+```gleam
+import scream/crawl
+
+let #(pages, summary) =
+  crawl.new(fetcher, ["https://example.com/docs/"])
+  |> crawl.with_limit(30)
+  |> crawl.run(from: [], with: fn(pages, page) {
+    // Score the links however you like; higher is fetched sooner.
+    let follow =
+      list.filter_map(page.links, fn(link) {
+        case string.contains(string.lowercase(link.text), "guide") {
+          True -> Ok(#(link.url, 1.0))
+          False -> Error(Nil)
+        }
+      })
+    #([page.url, ..pages], crawl.Follow(follow))
+  })
+```
+
+`crawl.follow_all` follows every link, breadth-first. For a crawl that a model
+steers, see [`examples/focused_crawl`](examples/focused_crawl): Jev judges
+each page and link against a goal, and a small decision table picks what to
+follow.
 
 ## Examples
 
 - [`examples/collector`](examples/collector): collect Hacker News stories and
   comments for a query, a little more each run, deduped, with a polite fetcher.
+- [`examples/focused_crawl`](examples/focused_crawl): a crawl steered by Jev's
+  judgments of each page and link, compared with plain breadth-first.
 
 Further documentation can be found at <https://scream.hexdocs.pm/>.
 

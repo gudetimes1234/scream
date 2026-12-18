@@ -16,7 +16,6 @@ import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
 import gleam/string
 import gleam/uri.{type Uri}
 import scream.{type Document, type Element}
@@ -112,16 +111,30 @@ fn select_one(root: Element, css: String) -> Result(Element, Nil) {
   scream.select_one(root, css) |> result.replace_error(Nil)
 }
 
+/// A link on a page: where it goes, and the text a reader sees for it.
+///
+pub type Link {
+  Link(
+    /// An absolute `http` or `https` URL, without a fragment.
+    url: String,
+    /// The anchor's text, whitespace collapsed. For a link with no text, the
+    /// `alt` of an image inside it, then the anchor's `title`, else `""`.
+    text: String,
+  )
+}
+
 /// Every link on the page (the `href` of each `a`), as an absolute `http` or
 /// `https` URL, in the order they first appear.
 ///
 /// Relative links are resolved against the page's `<base href>` if it has
 /// one, and `page_url` otherwise, which should be the URL the page was
-/// fetched from. Fragments are removed, so `/faq#billing` and `/faq` are one
-/// link, and links to other schemes (`mailto:`, `javascript:`, `tel:`) are
-/// left out. Returns no links if `page_url` is not an absolute URL.
+/// fetched from (`fetch.Response.url`). Fragments are removed, so
+/// `/faq#billing` and `/faq` are one link, and links to other schemes
+/// (`mailto:`, `javascript:`, `tel:`) are left out. A URL linked more than
+/// once is listed once, with the first text that isn't empty. Returns no
+/// links if `page_url` is not an absolute URL.
 ///
-pub fn links(document: Document, page_url: String) -> List(String) {
+pub fn links(document: Document, page_url: String) -> List(Link) {
   let root = scream.root(document)
   case base_url(root, page_url) {
     Error(Nil) -> []
@@ -129,10 +142,34 @@ pub fn links(document: Document, page_url: String) -> List(String) {
       scream.select(root, "a[href]")
       |> result.unwrap([])
       |> list.filter_map(fn(anchor) {
-        scream.attribute(anchor, "href") |> result.try(resolve(base, _))
+        use href <- result.try(scream.attribute(anchor, "href"))
+        use url <- result.map(resolve(base, href))
+        Link(url:, text: link_text(anchor))
       })
       |> unique
   }
+}
+
+fn link_text(anchor: Element) -> String {
+  let text = clean(scream.text(anchor))
+  let alt = fn() {
+    scream.select(anchor, "img[alt]")
+    |> result.unwrap([])
+    |> list.find_map(fn(image) {
+      scream.attribute(image, "alt")
+      |> result.try(fn(alt) { option.to_result(clean(alt), Nil) })
+    })
+    |> option.from_result
+  }
+  let title = fn() {
+    scream.attribute(anchor, "title")
+    |> option.from_result
+    |> option.then(clean)
+  }
+  text
+  |> option.lazy_or(alt)
+  |> option.lazy_or(title)
+  |> option.unwrap("")
 }
 
 /// The URL relative links are resolved against: `<base href>` (itself
@@ -172,14 +209,25 @@ fn require_http(url: Uri, next: fn() -> Result(a, Nil)) -> Result(a, Nil) {
   }
 }
 
-fn unique(urls: List(String)) -> List(String) {
-  let #(_seen, kept) =
-    list.fold(urls, #(set.new(), []), fn(acc, url) {
-      let #(seen, kept) = acc
-      case set.contains(seen, url) {
-        True -> acc
-        False -> #(set.insert(seen, url), [url, ..kept])
+/// One link per URL, in first-seen order, with the first text that isn't
+/// empty.
+///
+fn unique(links: List(Link)) -> List(Link) {
+  let #(texts, order) =
+    list.fold(links, #(dict.new(), []), fn(acc, link) {
+      let #(texts, order) = acc
+      case dict.get(texts, link.url) {
+        Error(Nil) -> #(dict.insert(texts, link.url, link.text), [
+          link.url,
+          ..order
+        ])
+        Ok("") -> #(dict.insert(texts, link.url, link.text), order)
+        Ok(_) -> acc
       }
     })
-  list.reverse(kept)
+  order
+  |> list.reverse
+  |> list.map(fn(url) {
+    Link(url:, text: dict.get(texts, url) |> result.unwrap(""))
+  })
 }

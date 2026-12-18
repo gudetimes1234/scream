@@ -1,7 +1,7 @@
 //// Download pages and feeds politely.
 ////
 //// A `Fetcher` waits before every request, sends the User-Agent you give it,
-//// follows redirects, and when a server answers 429 (Too Many Requests) or
+//// follows up to 5 redirects, and when a server answers 429 (Too Many Requests) or
 //// 503 it waits as long as the server asked (`Retry-After`) or backs off
 //// exponentially, then tries again. `x-ratelimit-reset` counts as asking,
 //// when `Retry-After` is absent.
@@ -30,6 +30,7 @@ import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
+import scream/internal/redirect
 import scream/internal/retry
 
 /// How to make requests: who to say you are, which headers to send, and how
@@ -51,7 +52,8 @@ pub opaque type Fetcher {
 /// 429 that outlasted the retries, so check `status` yourself: some sites
 /// send a useful body with an error status.
 ///
-/// `url` is the URL you asked for; redirects are followed but not recorded.
+/// `url` is the URL the body came from: the one you asked for, or where its
+/// redirects ended. Resolve the page's relative links against it.
 ///
 pub type Response {
   Response(
@@ -134,9 +136,39 @@ pub fn with_max_wait(fetcher: Fetcher, milliseconds: Int) -> Fetcher {
   Fetcher(..fetcher, max_wait: int.max(milliseconds, 0))
 }
 
-/// GET a URL, waiting and retrying as the fetcher is set up to.
+/// The User-Agent the fetcher sends.
+///
+pub fn user_agent(fetcher: Fetcher) -> String {
+  fetcher.user_agent
+}
+
+/// Milliseconds the fetcher waits before every request.
+///
+pub fn delay(fetcher: Fetcher) -> Int {
+  fetcher.delay
+}
+
+/// GET a URL, waiting and retrying as the fetcher is set up to, and
+/// following redirects. After 5 redirects in a row, the fifth redirect
+/// response is returned as it is.
 ///
 pub fn get(fetcher: Fetcher, url: String) -> Result(Response, FetchError) {
+  follow(fetcher, url, 0)
+}
+
+fn follow(
+  fetcher: Fetcher,
+  url: String,
+  hops: Int,
+) -> Result(Response, FetchError) {
+  use response <- result.try(get_once(fetcher, url))
+  case redirect.target(response.status, response.headers, from: url) {
+    Ok(next) if hops < redirect.max_hops -> follow(fetcher, next, hops + 1)
+    _ -> Ok(response)
+  }
+}
+
+fn get_once(fetcher: Fetcher, url: String) -> Result(Response, FetchError) {
   use req <- result.try(
     request.to(url) |> result.replace_error(InvalidUrl(url)),
   )
@@ -147,7 +179,7 @@ pub fn get(fetcher: Fetcher, url: String) -> Result(Response, FetchError) {
     |> request.set_header("user-agent", fetcher.user_agent)
   let config =
     httpc.configure()
-    |> httpc.follow_redirects(True)
+    |> httpc.follow_redirects(False)
     |> httpc.timeout(fetcher.timeout)
   attempt(fetcher, config, req, url, 0)
 }
